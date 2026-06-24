@@ -81,6 +81,23 @@ public class UserServiceImpl implements UserService {
         return userDTOs;
     }
 
+    @Override
+    @Transactional
+    public void savePublicKey(UUID userId, String publicKey) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new BaseException(ErrorCode.NOT_FOUND, "User not found"));
+        user.setPublicKey(publicKey);
+        user.setUpdatedAt(LocalDateTime.now());
+        userRepository.save(user);
+    }
+
+    @Override
+    public String getPublicKey(UUID userId) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new BaseException(ErrorCode.NOT_FOUND, "User not found"));
+        return user.getPublicKey();
+    }
+
     private String normalizeUsername(String username) {
         return username == null ? null : username.trim().toLowerCase();
     }

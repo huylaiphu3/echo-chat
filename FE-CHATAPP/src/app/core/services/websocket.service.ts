@@ -5,7 +5,7 @@ import { environment } from '../../../environments/environments';
 import { LoginService } from './login.service';
 
 export interface WsEvent {
-  type: 'NEW_MESSAGE' | 'MESSAGE_READ' | 'NEW_CONVERSATION' | 'TYPING' | 'PRESENCE' | string;
+  type: 'NEW_MESSAGE' | 'MESSAGE_READ' | 'NEW_CONVERSATION' | 'TYPING' | 'PRESENCE' | 'CALL_SIGNAL' | string;
   // NEW_MESSAGE fields
   conversationId?: string;
   messageId?: string;
@@ -19,6 +19,10 @@ export interface WsEvent {
   // PRESENCE fields
   userId?: string;
   status?: string;
+  // CALL_SIGNAL fields (WebRTC)
+  signalType?: string;   // OFFER | ANSWER | ICE | END | REJECT
+  fromUserId?: string;
+  payload?: string;      // SDP or ICE candidate as JSON string
 }
 
 @Injectable({ providedIn: 'root' })

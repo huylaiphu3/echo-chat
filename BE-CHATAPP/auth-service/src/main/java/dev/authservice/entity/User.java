@@ -30,5 +30,7 @@ public class User {
     private LocalDateTime updatedAt;
     @Column(name = "status", nullable = false)
     private String status;
+    @Column(name = "public_key", columnDefinition = "TEXT")
+    private String publicKey;
 
 }

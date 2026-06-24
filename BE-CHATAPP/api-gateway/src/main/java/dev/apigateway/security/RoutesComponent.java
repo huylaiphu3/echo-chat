@@ -63,6 +63,11 @@ public class RoutesComponent {
     @Bean
     public RouteLocator customRouteLocator(RouteLocatorBuilder builder) {
         return builder.routes()
+                // WebRTC call signaling: high-frequency (ICE candidates) — must NOT be rate limited.
+                // Declared before chat_service so it wins for /chat/call/**.
+                .route("chat_call_signal", r -> r
+                        .path("/chat/call/**")
+                        .uri(chatServiceUrl))
                 .route("auth_service", r -> r
                         .path("/auth/**")
                         .filters(f -> f.requestRateLimiter(c -> c

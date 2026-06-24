@@ -10,6 +10,8 @@ import { ChatService } from '../../core/services/chat.service';
 import { UserService } from '../../core/services/user.service';
 import { LoginService } from '../../core/services/login.service';
 import { WebSocketService, WsEvent } from '../../core/services/websocket.service';
+import { CryptoService } from '../../core/services/crypto.service';
+import { CallService, CallState } from '../../core/services/call.service';
 
 interface Conversation {
   id: string;
@@ -79,7 +81,14 @@ interface GroupSettings {
 })
 export class ChatComponent implements OnInit, OnDestroy, AfterViewChecked {
   @ViewChild('messagesArea') private messagesAreaRef!: ElementRef<HTMLDivElement>;
+  @ViewChild('localVideo') private localVideoRef?: ElementRef<HTMLVideoElement>;
+  @ViewChild('remoteVideo') private remoteVideoRef?: ElementRef<HTMLVideoElement>;
   private shouldScrollToBottom = false;
+
+  // ─── Video call state (mirrors CallService) ──────────────────────────────────
+  protected call: CallState = { status: 'idle', peerUserId: '', peerName: '', conversationId: '', isCaller: false, micOn: true, camOn: true };
+  private localStream: MediaStream | null = null;
+  private remoteStream: MediaStream | null = null;
 
   protected activeTab = 'chats';
   protected showMobileChat = false;
@@ -131,6 +140,8 @@ export class ChatComponent implements OnInit, OnDestroy, AfterViewChecked {
     private readonly userService: UserService,
     private readonly loginService: LoginService,
     private readonly websocketService: WebSocketService,
+    private readonly cryptoService: CryptoService,
+    private readonly callService: CallService,
     private readonly router: Router,
   ) {
     this.searchForm = this.fb.group({ query: [''] });
@@ -151,10 +162,18 @@ export class ChatComponent implements OnInit, OnDestroy, AfterViewChecked {
           this.currentUserName = res.data.username;
           this.currentUserAvatar = res.data.avatarUrl ?? '';
 
+          // Set up end-to-end encryption identity (generate/load keys, publish public key)
+          this.cryptoService.ensureIdentity(this.currentUserId).catch(() => {});
+
           this.websocketService.connect(this.currentUserId);
           this.websocketService.events$.pipe(takeUntil(this.destroy$)).subscribe(
             (event) => this.handleWsEvent(event)
           );
+
+          // Mirror call state / media streams for the UI
+          this.callService.state$.pipe(takeUntil(this.destroy$)).subscribe((s) => (this.call = s));
+          this.callService.localStream$.pipe(takeUntil(this.destroy$)).subscribe((s) => (this.localStream = s));
+          this.callService.remoteStream$.pipe(takeUntil(this.destroy$)).subscribe((s) => (this.remoteStream = s));
 
           this.startPresenceHeartbeat();
           this.onGetConversations();
@@ -171,9 +190,15 @@ export class ChatComponent implements OnInit, OnDestroy, AfterViewChecked {
       this.scrollToBottom();
       this.shouldScrollToBottom = false;
     }
+    // Attach media streams to the <video> elements once they exist in the DOM
+    const lv = this.localVideoRef?.nativeElement;
+    if (lv && lv.srcObject !== this.localStream) lv.srcObject = this.localStream;
+    const rv = this.remoteVideoRef?.nativeElement;
+    if (rv && rv.srcObject !== this.remoteStream) rv.srcObject = this.remoteStream;
   }
 
   ngOnDestroy(): void {
+    if (this.call.status !== 'idle') this.callService.hangup();
     this.destroy$.next();
     this.destroy$.complete();
     this.websocketService.disconnect();
@@ -214,8 +239,46 @@ export class ChatComponent implements OnInit, OnDestroy, AfterViewChecked {
       case 'PRESENCE':
         this.handlePresenceEvent(event);
         break;
+      case 'CALL_SIGNAL':
+        this.handleCallSignal(event);
+        break;
     }
   }
+
+  private handleCallSignal(event: WsEvent): void {
+    const signalType = event.signalType ?? '';
+    const fromUserId = event.fromUserId ?? '';
+    const conversationId = event.conversationId ?? '';
+    const payload = event.payload ?? '';
+    // Resolve caller's display name from the conversation list for the incoming-call UI
+    if (signalType === 'OFFER') {
+      const conv = this.conversations.find((c) => c.id === conversationId)
+        ?? this.conversations.find((c) => c.participantId === fromUserId);
+      if (conv) this.callService.setPeerName(conv.name);
+    }
+    this.callService.handleSignal(signalType, fromUserId, conversationId, payload).catch(() => {});
+  }
+
+  // ─── Video call actions ───────────────────────────────────────────────────────
+  protected startVideoCall(): void {
+    const conv = this.selectedConversation;
+    if (!conv || this.call.status !== 'idle') return;
+    if (conv.isGroup || !conv.participantId) {
+      alert('Gọi video chỉ hỗ trợ hội thoại 1-1.');
+      return;
+    }
+    this.callService.startCall(conv.participantId, conv.id, conv.name).catch((err) => this.reportCallError(err));
+  }
+  protected acceptCall(): void { this.callService.accept().catch((err) => this.reportCallError(err)); }
+  private reportCallError(err: any): void {
+    console.error('Call error', err);
+    const name = err?.name ? `[${err.name}] ` : '';
+    alert('Không thể bắt đầu cuộc gọi: ' + name + (err?.message ?? err));
+  }
+  protected rejectCall(): void { this.callService.reject(); }
+  protected hangupCall(): void { this.callService.hangup(); }
+  protected toggleMic(): void { this.callService.toggleMic(); }
+  protected toggleCam(): void { this.callService.toggleCam(); }
 
   private handlePresenceEvent(event: WsEvent): void {
     if (!event.userId || !event.status) return;
@@ -274,6 +337,10 @@ export class ChatComponent implements OnInit, OnDestroy, AfterViewChecked {
       isOwn,
       seenBy: [],
     };
+    // Decrypt end-to-end encrypted content for DIRECT conversations
+    if (conversation && !conversation.isGroup) {
+      this.decryptMessage(newMessage, conversation.participantId);
+    }
 
     // Append to active messages if this conversation is currently open
     if (this.selectedConversation?.id === event.conversationId) {
@@ -293,6 +360,7 @@ export class ChatComponent implements OnInit, OnDestroy, AfterViewChecked {
     // Update conversation list preview and unread badge
     if (conversation) {
       conversation.lastMessage = event.content ?? '';
+      this.decryptPreview(conversation);
       conversation.lastMessageIsOwn = isOwn;
       conversation.timestamp = event.time ?? 'Now';
       if (!isOwn && this.selectedConversation?.id !== event.conversationId) {
@@ -331,6 +399,11 @@ export class ChatComponent implements OnInit, OnDestroy, AfterViewChecked {
             ? { id: String(m.replyTo.id), text: m.replyTo.text ?? '', isOwn: m.replyTo.isOwn ?? false }
             : undefined,
         }));
+        // Decrypt end-to-end encrypted history for DIRECT conversations
+        if (this.selectedConversation && !this.selectedConversation.isGroup) {
+          const pid = this.selectedConversation.participantId;
+          this.messages.forEach((m) => this.decryptMessage(m, pid));
+        }
         this.shouldScrollToBottom = true;
       },
       error: (err) => console.error('Failed to load messages', err),
@@ -389,6 +462,8 @@ export class ChatComponent implements OnInit, OnDestroy, AfterViewChecked {
             isGroup: c.isGroup ?? false,
             participantId: c.participantId != null ? String(c.participantId) : undefined,
           }));
+          // Decrypt the preview of encrypted DIRECT conversations (we hold the key)
+          this.conversations.forEach((conv) => this.decryptPreview(conv));
           if (!this.selectedConversation && this.conversations.length > 0) {
             this.selectConversation(this.conversations[0]);
           }
@@ -672,16 +747,35 @@ export class ChatComponent implements OnInit, OnDestroy, AfterViewChecked {
     const text = (this.messageForm.value.text ?? '').trim();
     if (!text) return;
 
-    const conversationId = this.selectedConversation.id;
+    const conversation = this.selectedConversation;
+    const conversationId = conversation.id;
     const replyToId = this.replyingTo?.id;
     const replyTo = this.replyingTo
       ? { id: this.replyingTo.id, text: this.replyingTo.text, isOwn: this.replyingTo.isOwn }
       : undefined;
 
-    this.chatService.sendMessage(conversationId, text, 'TEXT', replyToId)
+    // For DIRECT conversations, encrypt end-to-end before sending; group stays plaintext.
+    this.encryptOutgoing(conversation, text).then((wire) =>
+      this.sendEncrypted(conversationId, text, wire, replyToId, replyTo));
+  }
+
+  private async encryptOutgoing(conversation: Conversation, text: string): Promise<string> {
+    if (!conversation.isGroup && conversation.participantId) {
+      const wire = await this.cryptoService.encryptFor(conversation.participantId, text);
+      if (wire) return wire;
+    }
+    return text;
+  }
+
+  private sendEncrypted(
+    conversationId: string, plaintext: string, wire: string,
+    replyToId: string | undefined, replyTo: ChatMessage['replyTo'],
+  ): void {
+    this.chatService.sendMessage(conversationId, wire, 'TEXT', replyToId)
       .pipe(takeUntil(this.destroy$))
       .subscribe({
         next: (res: any) => {
+          const text = plaintext;
           // Add message immediately using messageQueueId so WS echo deduplicates by same ID
           const msgId: string = res?.data?.messageQueueId ?? this.createClientId();
           const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -796,5 +890,27 @@ export class ChatComponent implements OnInit, OnDestroy, AfterViewChecked {
   private createClientId(): string {
     if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
     return `id-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  }
+
+  // ─── End-to-end encryption helpers ─────────────────────────────────────────────
+  /** Decrypt an encrypted message in place (DIRECT only). No-op for plaintext. */
+  private decryptMessage(msg: ChatMessage, otherUserId?: string): void {
+    if (!this.cryptoService.isEncrypted(msg.text)) return;
+    const wire = msg.text;
+    if (!otherUserId) { msg.text = '🔒 Tin nhắn đã mã hoá'; return; }
+    msg.text = '🔒 Đang giải mã…';
+    this.cryptoService.decryptFrom(otherUserId, wire).then((pt) => {
+      msg.text = pt ?? '🔒 [Không giải mã được]';
+    });
+  }
+
+  /** Conversation-list preview: decrypt encrypted text in place (we hold the key for DIRECT chats). */
+  private decryptPreview(c: Conversation): void {
+    if (!this.cryptoService.isEncrypted(c.lastMessage)) return;
+    const wire = c.lastMessage;
+    if (c.isGroup || !c.participantId) { c.lastMessage = '🔒 Tin nhắn đã mã hoá'; return; }
+    this.cryptoService.decryptFrom(c.participantId, wire).then((pt) => {
+      c.lastMessage = pt ?? '🔒 Tin nhắn đã mã hoá';
+    });
   }
 }

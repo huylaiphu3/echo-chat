@@ -65,4 +65,9 @@ export class ChatService {
   pingPresence(): Observable<any> {
     return this.http.post(`${environment.apiUrl}/redis/ping`, {});
   }
+
+  // WebRTC 1-1 call signaling relay (OFFER | ANSWER | ICE | END | REJECT)
+  sendCallSignal(toUserId: string, conversationId: string, signalType: string, payload: string): Observable<any> {
+    return this.http.post(`${this.baseUrl}/call/signal`, { toUserId, conversationId, signalType, payload });
+  }
 }

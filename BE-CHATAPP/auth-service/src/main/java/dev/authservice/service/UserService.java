@@ -11,4 +11,6 @@ public interface UserService {
     UserDTO getUserProfile(UUID userId);
     User getUserByUsername(String username);
     List<UserDTO> findUserByKeyword(String keyword);
+    void savePublicKey(UUID userId, String publicKey);
+    String getPublicKey(UUID userId);
 }

@@ -188,6 +188,19 @@ public class AuthController {
         return ApiResponse.success(toUserInfor(id));
     }
 
+    // ── End-to-end encryption: public key exchange ──────────────────────────────
+    @PostMapping("/users/public-key")
+    public ApiResponse<String> savePublicKey(@RequestHeader("X-User-Id") String userId,
+                                             @RequestBody PublicKeyRequest request) {
+        userService.savePublicKey(UUID.fromString(userId), request.publicKey());
+        return ApiResponse.success("Public key saved");
+    }
+
+    @GetMapping("/users/{id}/public-key")
+    public ApiResponse<String> getPublicKey(@PathVariable("id") UUID id) {
+        return ApiResponse.success(userService.getPublicKey(id));
+    }
+
     @GetMapping("/users/search")
     public ApiResponse<List<UserDTO>> searchUsers(@RequestParam("keyword") String keyword) {
         return ApiResponse.success(userService.findUserByKeyword(keyword));

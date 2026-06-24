@@ -95,6 +95,28 @@ public class ConversationController {
         return ApiResponse.success(null);
     }
 
+    // ── WebRTC 1-1 video call signaling relay (offer/answer/ICE/end/reject) ──────
+    @PostMapping("/call/signal")
+    public ApiResponse<Void> sendCallSignal(
+            @RequestHeader("X-User-Id") String userId,
+            @RequestBody CallSignalRequest request
+    ) {
+        if (request.toUserId() == null || request.signalType() == null) {
+            return ApiResponse.success(null);
+        }
+        org.slf4j.LoggerFactory.getLogger(ConversationController.class)
+                .info("CALL_SIGNAL {} : {} -> {}", request.signalType(), userId, request.toUserId());
+        java.util.Map<String, Object> payload = new java.util.HashMap<>();
+        payload.put("type", "CALL_SIGNAL");
+        payload.put("signalType", request.signalType());   // OFFER | ANSWER | ICE | END | REJECT
+        payload.put("conversationId", request.conversationId() != null ? request.conversationId().toString() : null);
+        payload.put("fromUserId", userId);
+        payload.put("payload", request.payload());          // SDP or ICE candidate as JSON string
+        messagingTemplate.convertAndSendToUser(
+                request.toUserId().toString(), "/queue/notifications", payload);
+        return ApiResponse.success(null);
+    }
+
     @PostMapping("/direct/create-or-open")
     public ApiResponse<UUID> createOrOpenDirectConversation(@RequestHeader("X-User-Id") String userId, @Valid @RequestBody CreateDirectConversationRequest createDirectConversationRequest, @RequestHeader("Authorization") String authHeader) {
         UUID conversationId = conversationService.createDirectConversation(UUID.fromString(userId), createDirectConversationRequest);
