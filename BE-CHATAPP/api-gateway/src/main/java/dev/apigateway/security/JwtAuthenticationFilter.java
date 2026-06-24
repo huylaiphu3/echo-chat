@@ -48,6 +48,10 @@ public class JwtAuthenticationFilter implements GlobalFilter, Ordered {
         if (path.startsWith("/ws")) {
             return chain.filter(exchange);
         }
+        // Public static images (avatars) — loaded by <img> tags without an Authorization header
+        if (path.startsWith("/images")) {
+            return chain.filter(exchange);
+        }
 
         if (PUBLIC_APIS.contains(path)) {
             return chain.filter(exchange);

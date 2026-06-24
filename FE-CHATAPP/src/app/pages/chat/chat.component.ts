@@ -8,6 +8,7 @@ import { ChatHeaderComponent, ChatHeaderUser } from '../../layouts/chat-header/c
 import { SidebarComponent } from '../../layouts/sidebar/sidebar.component';
 import { ChatService } from '../../core/services/chat.service';
 import { UserService } from '../../core/services/user.service';
+import { LoginService } from '../../core/services/login.service';
 import { WebSocketService, WsEvent } from '../../core/services/websocket.service';
 
 interface Conversation {
@@ -72,7 +73,7 @@ interface GroupSettings {
   selector: 'app-chat',
   standalone: true,
   imports: [CommonModule, ReactiveFormsModule, SidebarComponent, ChatHeaderComponent],
-  providers: [ChatService, MessageService, GroupService],
+  providers: [ChatService],
   templateUrl: './chat.component.html',
   styleUrl: './chat.component.scss'
 })
@@ -92,6 +93,12 @@ export class ChatComponent implements OnInit, OnDestroy, AfterViewChecked {
   private isSendingTyping = false;
   private stopTypingTimer: ReturnType<typeof setTimeout> | null = null;
   private typingDisplayTimer: ReturnType<typeof setTimeout> | null = null;
+
+  // Inline user search panel (legacy flow — handled via the New Chat modal instead)
+  protected showUserSearchPanel = false;
+
+  // Presence heartbeat — keep this user marked Online in Redis
+  private presenceHeartbeatTimer: ReturnType<typeof setInterval> | null = null;
 
   protected readonly searchForm;
   protected readonly messageForm;
@@ -122,6 +129,7 @@ export class ChatComponent implements OnInit, OnDestroy, AfterViewChecked {
     private readonly fb: FormBuilder,
     private readonly chatService: ChatService,
     private readonly userService: UserService,
+    private readonly loginService: LoginService,
     private readonly websocketService: WebSocketService,
     private readonly router: Router,
   ) {
@@ -148,6 +156,7 @@ export class ChatComponent implements OnInit, OnDestroy, AfterViewChecked {
             (event) => this.handleWsEvent(event)
           );
 
+          this.startPresenceHeartbeat();
           this.onGetConversations();
           this.handleGetGroupMemberOptions();
           this.handleGetGroupSettingConversations();
@@ -170,6 +179,16 @@ export class ChatComponent implements OnInit, OnDestroy, AfterViewChecked {
     this.websocketService.disconnect();
     if (this.stopTypingTimer) clearTimeout(this.stopTypingTimer);
     if (this.typingDisplayTimer) clearTimeout(this.typingDisplayTimer);
+    if (this.presenceHeartbeatTimer) clearInterval(this.presenceHeartbeatTimer);
+  }
+
+  private startPresenceHeartbeat(): void {
+    if (this.presenceHeartbeatTimer) return;
+    // Keep our own lastSeen fresh in Redis (Online threshold is 5 min on the BE)
+    this.chatService.pingPresence().pipe(takeUntil(this.destroy$)).subscribe({ error: () => {} });
+    this.presenceHeartbeatTimer = setInterval(() => {
+      this.chatService.pingPresence().pipe(takeUntil(this.destroy$)).subscribe({ error: () => {} });
+    }, 60_000);
   }
 
   // ─── WebSocket event handling ────────────────────────────────────────────────
@@ -192,7 +211,24 @@ export class ChatComponent implements OnInit, OnDestroy, AfterViewChecked {
       case 'TYPING':
         this.handleTypingEvent(event);
         break;
+      case 'PRESENCE':
+        this.handlePresenceEvent(event);
+        break;
     }
+  }
+
+  private handlePresenceEvent(event: WsEvent): void {
+    if (!event.userId || !event.status) return;
+    // Update online status on every DIRECT conversation with this user
+    let changed = false;
+    this.conversations.forEach((c) => {
+      if (!c.isGroup && c.participantId === event.userId && c.status !== event.status) {
+        c.status = event.status!;
+        changed = true;
+      }
+    });
+    // Re-create the array so OnPush/CD reliably re-renders the status dot
+    if (changed) this.conversations = [...this.conversations];
   }
 
   private handleTypingEvent(event: WsEvent): void {
@@ -351,6 +387,7 @@ export class ChatComponent implements OnInit, OnDestroy, AfterViewChecked {
             timestamp: c.timestamp ?? '',
             unread: Number(c.unread ?? 0),
             isGroup: c.isGroup ?? false,
+            participantId: c.participantId != null ? String(c.participantId) : undefined,
           }));
           if (!this.selectedConversation && this.conversations.length > 0) {
             this.selectConversation(this.conversations[0]);
@@ -409,7 +446,7 @@ export class ChatComponent implements OnInit, OnDestroy, AfterViewChecked {
   // ─── Conversation actions ─────────────────────────────────────────────────────
 
   protected selectConversation(conversation: Conversation): void {
-    this.selectedConversationSubject.next(conversation);
+    this.selectedConversation = conversation;
     this.showMobileChat = true;
     this.replyingTo = null;
     this.showGroupSettingsModal = false;
@@ -462,18 +499,20 @@ export class ChatComponent implements OnInit, OnDestroy, AfterViewChecked {
     if (!this.filteredConversations.some((c) => c.id === selected.id) && this.filteredConversations.length > 0) {
       this.selectConversation(this.filteredConversations[0]);
     }
+  }
 
-    this.chatService.createOrOpenConversationOneToOne(candidate.id).subscribe({
-      next: (response) => {
-        const conversationId = this.extractApiData<string>(response, '');
-        this.onGetConversations(conversationId || undefined);
-        this.searchForm.patchValue({ query: '' }, { emitEvent: false });
-        this.userSearchResults = [];
-      },
-      error: (error) => {
-        console.log('createOrOpenConversationOneToOne API error:', error);
-      }
-    });
+  protected onSidebarProfileClick(): void {
+    this.activeTab = 'profile';
+  }
+
+  protected onSidebarLogout(): void {
+    this.websocketService.disconnect();
+    this.loginService.clear();
+    this.router.navigate(['/login']);
+  }
+
+  protected openDirectConversation(user: GroupMemberOption): void {
+    this.startDirectChat(user.id);
   }
 
   // ─── New direct chat modal ────────────────────────────────────────────────────
@@ -521,6 +560,21 @@ export class ChatComponent implements OnInit, OnDestroy, AfterViewChecked {
   protected closeGroupSettingsModal(): void {
     this.showGroupSettingsModal = false;
     this.selectedAddMemberIds = [];
+  }
+
+  protected onGroupAvatarSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0] ?? null;
+    this.selectedGroupAvatarFile = file;
+    if (!file) { this.selectedGroupAvatarPreview = null; return; }
+    const reader = new FileReader();
+    reader.onload = () => { this.selectedGroupAvatarPreview = reader.result as string; };
+    reader.readAsDataURL(file);
+  }
+
+  // No BE endpoint for deleting a group yet — close the modal for now
+  protected deleteCurrentGroup(): void {
+    this.closeGroupSettingsModal();
   }
 
   protected toggleGroupMember(memberId: string): void {
@@ -737,22 +791,6 @@ export class ChatComponent implements OnInit, OnDestroy, AfterViewChecked {
 
   private getCurrentUserRole(settings: GroupSettings): GroupRole | null {
     return settings.members.find((m) => m.id === this.currentUserId)?.role ?? null;
-  }
-
-  private scrollMessagesToBottom(behavior: ScrollBehavior = 'auto'): void {
-    const container = this.messagesAreaRef?.nativeElement;
-    if (!container) {
-      return;
-    }
-
-    container.scrollTo({
-      top: container.scrollHeight,
-      behavior
-    });
-  }
-
-  private scheduleScrollToBottom(behavior: ScrollBehavior): void {
-    this.pendingScrollBehavior = behavior;
   }
 
   private createClientId(): string {

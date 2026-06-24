@@ -75,6 +75,9 @@ public class RoutesComponent {
                                 .setRateLimiter(chatRateLimiter())
                                 .setKeyResolver(ipKeyResolver())))
                         .uri(chatServiceUrl))
+                .route("auth_images", r -> r
+                        .path("/images/**")
+                        .uri(authServiceUrl))
                 .route("message_service", r -> r
                         .path("/messages/**")
                         .uri(messageServiceUrl))

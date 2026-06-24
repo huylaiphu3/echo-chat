@@ -61,4 +61,8 @@ export class ChatService {
   sendTypingStatus(conversationId: string, isTyping: boolean): Observable<any> {
     return this.http.post(`${this.baseUrl}/typing`, { conversationId, isTyping });
   }
+
+  pingPresence(): Observable<any> {
+    return this.http.post(`${environment.apiUrl}/redis/ping`, {});
+  }
 }

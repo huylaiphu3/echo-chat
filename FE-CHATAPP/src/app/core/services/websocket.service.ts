@@ -5,7 +5,7 @@ import { environment } from '../../../environments/environments';
 import { LoginService } from './login.service';
 
 export interface WsEvent {
-  type: 'NEW_MESSAGE' | 'MESSAGE_READ' | 'NEW_CONVERSATION' | 'TYPING' | string;
+  type: 'NEW_MESSAGE' | 'MESSAGE_READ' | 'NEW_CONVERSATION' | 'TYPING' | 'PRESENCE' | string;
   // NEW_MESSAGE fields
   conversationId?: string;
   messageId?: string;
@@ -16,6 +16,9 @@ export interface WsEvent {
   messageType?: string;
   time?: string;
   isTyping?: boolean;
+  // PRESENCE fields
+  userId?: string;
+  status?: string;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -39,7 +42,19 @@ export class WebSocketService implements OnDestroy {
       connectHeaders: { Authorization: `Bearer ${token ?? ''}` },
       reconnectDelay: 5000,
       onConnect: () => {
-        this.client!.subscribe(`/user/${userId}/queue/notifications`, (msg) => {
+        // Canonical user-destination subscription: NO userId in the path.
+        // Identity comes from the authenticated STOMP principal; the server sends via
+        // convertAndSendToUser(userId, "/queue/notifications", ...). Embedding the id here
+        // would break user-destination routing so messages would never arrive.
+        this.client!.subscribe(`/user/queue/notifications`, (msg) => {
+          try {
+            this.eventSubject.next(JSON.parse(msg.body) as WsEvent);
+          } catch {
+            // ignore malformed frames
+          }
+        });
+        // Realtime presence (online/offline) is broadcast to all clients
+        this.client!.subscribe('/topic/presence', (msg) => {
           try {
             this.eventSubject.next(JSON.parse(msg.body) as WsEvent);
           } catch {
