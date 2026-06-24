@@ -1,0 +1,7 @@
+<div class="notification-container">
+  <app-realtime-notification-item
+    *ngFor="let notification of notifications; trackBy: trackByNotificationId"
+    [notification]="notification"
+  ></app-realtime-notification-item>
+</div>
+

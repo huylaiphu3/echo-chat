@@ -1,0 +1,94 @@
+<div class="register-page">
+  <form class="register-card" [formGroup]="registerForm" (ngSubmit)="onSubmit()" novalidate>
+	<h1>Register</h1>
+
+	<div class="field-group">
+	  <label for="username">Username</label>
+	  <div class="input-wrap">
+		<i class="fas fa-user"></i>
+		<input
+		  id="username"
+		  type="text"
+		  formControlName="username"
+		  placeholder="Choose a username"
+		  autocomplete="username"
+		/>
+	  </div>
+	  <p class="error" *ngIf="(f['username'].touched || submitted) && f['username'].errors?.['required']">
+		Username is required.
+	  </p>
+	  <p class="error" *ngIf="(f['username'].touched || submitted) && f['username'].errors?.['minlength']">
+		Username must be at least 3 characters.
+	  </p>
+	  <p class="error" *ngIf="(f['username'].touched || submitted) && f['username'].errors?.['maxlength']">
+		Username cannot exceed 50 characters.
+	  </p>
+	</div>
+
+	<div class="field-group">
+	  <label for="password">Password</label>
+	  <div class="input-wrap">
+		<i class="fas fa-lock"></i>
+		<input
+		  id="password"
+		  [type]="showPassword ? 'text' : 'password'"
+		  formControlName="password"
+		  placeholder="Create a password"
+		  autocomplete="new-password"
+		/>
+		<button
+		  class="password-toggle"
+		  type="button"
+		  (click)="togglePasswordVisibility()"
+		  [attr.aria-label]="showPassword ? 'Hide password' : 'Show password'"
+		>
+		  <i [class]="showPassword ? 'fas fa-eye-slash' : 'fas fa-eye'"></i>
+		</button>
+	  </div>
+	  <p class="error" *ngIf="(f['password'].touched || submitted) && f['password'].errors?.['required']">
+		Password is required.
+	  </p>
+	  <p class="error" *ngIf="(f['password'].touched || submitted) && f['password'].errors?.['minlength']">
+		Password must be at least 6 characters.
+	  </p>
+	  <p class="error" *ngIf="(f['password'].touched || submitted) && f['password'].errors?.['maxlength']">
+		Password cannot exceed 100 characters.
+	  </p>
+	</div>
+
+	<div class="field-group">
+	  <label for="avatarUrl">Avatar</label>
+	  <div class="input-wrap">
+		<i class="fas fa-image"></i>
+		<input
+		  id="avatarUrl"
+		  class="hidden-file-input"
+		  type="file"
+		  accept="image/*"
+		  (change)="onAvatarChange($event)"
+		/>
+		<label class="file-select-btn" for="avatarUrl">Choose file</label>
+		<span class="file-selected-text">{{ avatarFileName || 'No file selected' }}</span>
+	  </div>
+	  <p class="error" *ngIf="(f['avatarUrl'].touched || submitted) && f['avatarUrl'].errors?.['required']">
+		Avatar is required.
+	  </p>
+	  <div class="avatar-preview" *ngIf="avatarPreviewUrl">
+		<img [src]="avatarPreviewUrl" alt="Selected avatar preview" />
+	  </div>
+	</div>
+
+	<button class="register-btn" type="submit" [disabled]="registerForm.invalid || isSubmitting">
+	  {{ isSubmitting ? 'Creating account...' : 'Create Account' }}
+	</button>
+
+	<p class="form-feedback" *ngIf="feedbackMessage" [class.success]="feedbackType === 'success'" [class.error-state]="feedbackType === 'error'">
+	  {{ feedbackMessage }}
+	</p>
+
+	<p class="login-link">
+	  Already have an account?
+	  <a routerLink="/login">Login</a>
+	</p>
+  </form>
+</div>

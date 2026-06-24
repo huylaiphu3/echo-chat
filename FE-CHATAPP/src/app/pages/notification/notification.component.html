@@ -1,0 +1,77 @@
+<section class="notification-layout">
+  <app-sidebar
+    [activeTab]="sidebarActiveTab"
+    (tabChange)="onSidebarTabChange($event)"
+    (profileClick)="onSidebarProfileClick()"
+    (logoutClick)="onSidebarLogout()"
+  ></app-sidebar>
+
+  <section class="notification-page">
+    <div class="glow glow-top"></div>
+    <div class="glow glow-bottom"></div>
+
+    <article class="panel">
+      <header class="panel-header">
+        <div>
+          <h1>Notifications</h1>
+          <p>Stay updated with messages, group activity, and system events.</p>
+        </div>
+
+        <div class="header-actions">
+          <button type="button" class="btn ghost" (click)="setFilter('all')" [class.active]="activeFilter === 'all'">
+            All
+          </button>
+          <button type="button" class="btn ghost" (click)="setFilter('unread')" [class.active]="activeFilter === 'unread'">
+            Unread
+          </button>
+          <button type="button" class="btn gradient" (click)="markAllAsRead()" [disabled]="unreadCount === 0">
+            Mark all read
+          </button>
+        </div>
+      </header>
+
+      <section class="stats">
+        <div class="stat">
+          <span>Unread</span>
+          <strong>{{ unreadCount }}</strong>
+        </div>
+        <div class="stat">
+          <span>Total</span>
+          <strong>{{ notifications.length }}</strong>
+        </div>
+      </section>
+
+      <section class="list" *ngIf="filteredNotifications.length > 0; else empty">
+        <article class="item" *ngFor="let item of filteredNotifications; trackBy: trackById" [class.unread]="!item.isRead">
+          <div class="icon" [attr.data-type]="item.type">{{ item.type[0] }}</div>
+
+          <div class="content">
+            <div class="top-row">
+              <h3>{{ item.title }}</h3>
+              <span class="type">{{ getTypeLabel(item.type) }}</span>
+            </div>
+
+            <p>{{ item.content }}</p>
+
+            <div class="meta">
+              <span>{{ getTimeAgo(item.createdAt) }}</span>
+              <span *ngIf="!item.isRead" class="dot"></span>
+              <span *ngIf="!item.isRead">Unread</span>
+            </div>
+          </div>
+
+          <button *ngIf="!item.isRead" type="button" class="read-btn" (click)="markAsRead(item.id)">
+            Mark read
+          </button>
+        </article>
+      </section>
+
+      <ng-template #empty>
+        <section class="empty-state">
+          <h3>No notifications</h3>
+          <p>Everything looks clean for now.</p>
+        </section>
+      </ng-template>
+    </article>
+  </section>
+</section>

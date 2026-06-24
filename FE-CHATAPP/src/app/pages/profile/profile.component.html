@@ -1,0 +1,101 @@
+<section class="profile-layout">
+  <app-sidebar
+    [activeTab]="sidebarActiveTab"
+    (tabChange)="onSidebarTabChange($event)"
+    (profileClick)="onSidebarProfileClick()"
+    (logoutClick)="onSidebarLogout()"
+  ></app-sidebar>
+
+  <section class="profile-page">
+    <div class="glow glow-top"></div>
+    <div class="glow glow-bottom"></div>
+
+    <header class="page-header">
+      <h1>Profile Settings</h1>
+      <p>Manage your personal info, avatar, and security.</p>
+    </header>
+
+    <div class="profile-grid">
+      <article class="card avatar-card">
+        <h2>Avatar</h2>
+        <img [src]="avatarPreview" alt="Profile avatar" class="avatar-preview" />
+
+        <button type="button" class="btn ghost" (click)="avatarInput.click()">
+          Choose image
+        </button>
+        <input #avatarInput type="file" accept="image/*" (change)="onAvatarSelected($event)" />
+
+        <p class="hint" *ngIf="selectedAvatarFileName">Selected: {{ selectedAvatarFileName }}</p>
+      </article>
+
+      <article class="card profile-card">
+        <h2>Personal Information</h2>
+
+        <div *ngIf="isLoadingProfile" class="loading-indicator">
+          <p>Loading your profile...</p>
+        </div>
+
+        <form *ngIf="!isLoadingProfile" [formGroup]="profileForm" (ngSubmit)="saveProfile()" class="form-grid">
+          <label>
+            Full name
+            <input type="text" formControlName="fullName" placeholder="Enter full name" />
+            <small class="error" *ngIf="profileForm.controls.fullName.touched && profileForm.controls.fullName.invalid">
+              Full name is required.
+            </small>
+          </label>
+
+          <label>
+            Email
+            <input type="email" formControlName="email" placeholder="Enter email" />
+            <small class="error" *ngIf="profileForm.controls.email.touched && profileForm.controls.email.invalid">
+              Please enter a valid email.
+            </small>
+          </label>
+
+          <label>
+            Phone
+            <input type="text" formControlName="phone" placeholder="Enter phone number" />
+            <small class="error" *ngIf="profileForm.controls.phone.touched && profileForm.controls.phone.invalid">
+              Phone is required.
+            </small>
+          </label>
+
+          <label class="full-width">
+            Bio
+            <textarea rows="3" formControlName="bio" placeholder="Tell others about you"></textarea>
+          </label>
+
+          <div class="full-width actions">
+            <button type="submit" class="btn primary" [disabled]="isSavingProfile">
+              {{ isSavingProfile ? 'Saving...' : 'Save profile' }}
+            </button>
+            <p class="feedback" [class.error]="profileMessageType === 'error'" *ngIf="profileMessage">{{ profileMessage }}</p>
+          </div>
+        </form>
+      </article>
+
+      <article class="card password-card">
+        <h2>Change Password</h2>
+
+        <form [formGroup]="passwordForm" (ngSubmit)="changePassword()" class="password-form">
+          <label>
+            Old password
+            <input type="password" formControlName="oldPassword" placeholder="Old password" />
+          </label>
+
+          <label>
+            New password
+            <input type="password" formControlName="newPassword" placeholder="New password" />
+          </label>
+
+
+          <button type="submit" class="btn primary" [disabled]="isChangingPassword">
+            {{ isChangingPassword ? 'Updating...' : 'Update password' }}
+          </button>
+
+          <p class="feedback" [class.error]="passwordMessageType === 'error'" *ngIf="passwordMessage">{{ passwordMessage }}</p>
+        </form>
+      </article>
+    </div>
+  </section>
+</section>

@@ -1,0 +1,29 @@
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# Claude Code
+.claude/worktrees/
+
+# Backend build
+BE-CHATAPP/target/
+BE-CHATAPP/**/target/
+*.class
+
+# Frontend build
+FE-CHATAPP/dist/
+FE-CHATAPP/node_modules/
+FE-CHATAPP/.angular/
+
+# Logs
+*.log
+npm-debug.log
+yarn-error.log
+
+# Uploads
+uploads/

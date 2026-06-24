@@ -1,0 +1,82 @@
+:root {
+  --primary: #fe2c55;
+  --black: #000;
+  --text-color: #333;
+  --primary-color: #04AA6D;
+
+  --default-layout-height: 60px;
+  --default-layout-width: 1150px;
+}
+
+html {
+  font-size: 62.5%;
+}
+
+* {
+  box-sizing: border-box;
+  padding: 0;
+  margin: 0;
+}
+
+body {
+  font-family: 'Roboto', sans-serif;
+  line-height: 1.5;
+  font-size: 1.6rem;
+  text-rendering: optimizeSpeed;
+  color: var(--text-color);
+}
+
+a {
+  text-decoration: none;
+}
+
+@import "slick-carousel/slick/slick.css";
+@import "slick-carousel/slick/slick-theme.css";
+@import "normalize.css";
+@import url('https://fonts.googleapis.com/css2?family=Open+Sans:ital,wght@0,300..800;1,300..800&display=swap');
+
+
+/* Mac-like realtime toast */
+#toast-container.toast-top-right {
+  top: 16px;
+  right: 16px;
+}
+
+#toast-container .mac-toast {
+  width: 320px;
+  max-width: calc(100vw - 24px);
+  min-height: 56px;
+  padding: 10px 12px 10px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(30, 32, 43, 0.86);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 14px 38px rgba(0, 0, 0, 0.34);
+  color: #f1f3fb;
+  opacity: 1;
+}
+
+#toast-container .mac-toast .toast-title {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+}
+
+#toast-container .mac-toast .toast-message {
+  margin-top: 2px;
+  font-size: 13px;
+  line-height: 1.35;
+  color: #d7dcf2;
+}
+
+#toast-container .toast-info.mac-toast {
+  border-left: 3px solid #7f8dff;
+}
+
+#toast-container .toast-warning.mac-toast {
+  border-left: 3px solid #ffc35c;
+}
+
+#toast-container .toast-error.mac-toast {
+  border-left: 3px solid #ff6f9f;
+}

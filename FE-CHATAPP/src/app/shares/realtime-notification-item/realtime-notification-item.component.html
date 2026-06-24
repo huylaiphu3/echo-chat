@@ -1,0 +1,15 @@
+<div class="notification-item" [ngClass]="getBackgroundClass()" @slideInOut>
+  <div class="notification-content">
+    <div class="notification-header">
+      <i [class]="getIconClass()"></i>
+      <h3 class="notification-title">{{ notification.title }}</h3>
+      <button class="notification-close" (click)="close()" aria-label="Close notification">
+        <i class="fas fa-times"></i>
+      </button>
+    </div>
+    <p class="notification-message">{{ notification.message }}</p>
+  </div>
+  <div class="notification-progress"></div>
+</div>
+
+

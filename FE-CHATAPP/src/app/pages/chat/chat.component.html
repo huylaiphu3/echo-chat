@@ -1,0 +1,320 @@
+<section class="chat-page">
+  <app-sidebar
+    [activeTab]="activeTab"
+    (tabChange)="onSidebarTabChange($event)"
+    (profileClick)="onSidebarProfileClick()"
+    (logoutClick)="onSidebarLogout()"
+  ></app-sidebar>
+
+  <aside class="conversation-panel" [class.hide-on-mobile]="showMobileChat">
+	<div class="panel-head">
+	  <div class="panel-title-row">
+		<h2>Messages</h2>
+		<div class="panel-actions">
+		  <button type="button" class="new-chat-btn" (click)="openNewChatModal()" title="New Direct Message">
+			<i class="fas fa-edit"></i>
+		  </button>
+		  <button type="button" class="create-group-btn" (click)="openCreateGroupModal()">
+			<i class="fas fa-users"></i>
+			<span>Create Group</span>
+		  </button>
+		</div>
+	  </div>
+	  <div class="search-box" [formGroup]="searchForm">
+		<i class="fas fa-search"></i>
+		<input type="text" formControlName="query" placeholder="Search conversation" />
+	  </div>
+	</div>
+
+	<div class="conversation-list">
+	  <button
+		type="button"
+		class="conversation-item"
+		*ngFor="let conversation of filteredConversations; trackBy: trackConversation"
+		[class.active]="conversation.id === selectedConversation?.id"
+		(click)="selectConversation(conversation)"
+	  >
+		<div class="avatar-container">
+		  <img [src]="conversation.avatar" [alt]="conversation.name" />
+		  <div class="status-dot" *ngIf="conversation.status === 'Online'"></div>
+		</div>
+
+		<div class="meta">
+		  <div class="row">
+			<h3>
+			  {{ conversation.name }}
+			</h3>
+		  </div>
+		  <p>
+			<span *ngIf="conversation.lastMessageIsOwn" class="own-prefix">You: </span>{{ conversation.lastMessage }}
+        <span>{{ conversation.timestamp }}</span>
+		  </p>
+		</div>
+
+		<span class="unread" *ngIf="conversation.unread > 0">{{ conversation.unread }}</span>
+	  </button>
+
+	  <div class="search-user-section" *ngIf="showUserSearchPanel">
+		<p class="search-user-title">People</p>
+		<button
+		  type="button"
+		  class="search-user-item"
+		  *ngFor="let user of userSearchResults; trackBy: trackUserSearch"
+		  (click)="openDirectConversation(user)"
+		>
+		  <img [src]="user.avatar" [alt]="user.name" />
+		  <div class="meta">
+			<h4>{{ user.name }}</h4>
+			<span>Start 1-1 chat</span>
+		  </div>
+		</button>
+
+		<p class="search-user-empty" *ngIf="userSearchResults.length === 0">No users found.</p>
+	  </div>
+	</div>
+  </aside>
+
+  <!-- New Direct Chat Modal -->
+  <div class="group-modal-backdrop" *ngIf="showNewChatModal" (click)="closeNewChatModal()"></div>
+  <section class="group-modal" *ngIf="showNewChatModal">
+	<header>
+	  <h3>New Message</h3>
+	  <button type="button" class="close-btn" (click)="closeNewChatModal()" aria-label="Close">
+		<i class="fas fa-times"></i>
+	  </button>
+	</header>
+	<input
+	  type="text"
+	  class="new-chat-search"
+	  placeholder="Search by username..."
+	  [value]="newChatKeyword"
+	  (input)="onNewChatSearch($any($event.target).value)"
+	  autofocus
+	/>
+	<div class="member-list">
+	  <p *ngIf="newChatKeyword && newChatResults.length === 0" class="no-result">No users found.</p>
+	  <button
+		type="button"
+		class="member-item"
+		*ngFor="let user of newChatResults"
+		(click)="startDirectChat(user.id)"
+	  >
+		<img [src]="user.avatarUrl || 'assets/default-avatar.png'" [alt]="user.username" style="width:32px;height:32px;border-radius:50%;margin-right:8px;" />
+		<span>{{ user.username }}</span>
+	  </button>
+	</div>
+  </section>
+
+  <div class="group-modal-backdrop" *ngIf="showCreateGroupModal" (click)="closeCreateGroupModal()"></div>
+
+  <section class="group-modal" *ngIf="showCreateGroupModal">
+	<header>
+	  <h3>Create New Group</h3>
+	  <button type="button" class="close-btn" (click)="closeCreateGroupModal()" aria-label="Close modal">
+		<i class="fas fa-times"></i>
+	  </button>
+	</header>
+
+	<form [formGroup]="createGroupForm" (ngSubmit)="createGroup()">
+	  <div class="avatar-upload-container">
+		<label for="groupAvatar" class="avatar-label">Group Avatar</label>
+		<div class="avatar-preview" *ngIf="selectedGroupAvatarPreview">
+		  <img [src]="selectedGroupAvatarPreview" alt="Group avatar preview" />
+		</div>
+		<input id="groupAvatar" type="file" accept="image/*" (change)="onGroupAvatarSelected($event)" />
+	  </div>
+
+	  <label for="groupName">Group Name</label>
+	  <input id="groupName" type="text" formControlName="name" placeholder="Enter group name" />
+	  <small class="error" *ngIf="createGroupForm.get('name')?.touched && createGroupForm.get('name')?.invalid">
+		Group name is required (minimum 2 characters).
+	  </small>
+
+	  <p class="member-title">Select Members</p>
+	  <div class="member-list">
+		<button
+		  type="button"
+		  class="member-item"
+		  *ngFor="let member of groupMemberOptions"
+		  [class.selected]="isMemberSelected(member.id)"
+		  (click)="toggleGroupMember(member.id)"
+		>
+		  <span>{{ member.name }}</span>
+		  <i class="fas fa-check" *ngIf="isMemberSelected(member.id)"></i>
+		</button>
+	  </div>
+	  <small class="error" *ngIf="createGroupForm.get('members')?.touched && createGroupForm.get('members')?.invalid">
+		Select at least one member.
+	  </small>
+
+	  <div class="modal-actions">
+		<button type="button" class="ghost-btn" (click)="closeCreateGroupModal()">Cancel</button>
+		<button type="submit" class="primary-btn">Create</button>
+	  </div>
+	</form>
+  </section>
+
+  <main class="chat-main" [class.show-on-mobile]="showMobileChat">
+	<app-chat-header
+	  [user]="headerUser"
+	  [showBackButton]="showMobileChat"
+	  (info)="openGroupSettingsModal()"
+	  (back)="backToConversations()"
+	></app-chat-header>
+
+	<div class="messages-area" #messagesArea>
+	  <div class="message" *ngFor="let msg of activeMessages; trackBy: trackMessage" [class.own]="msg.isOwn">
+		<button type="button" class="reply-btn" (click)="startReply(msg)" aria-label="Reply message">
+		  <i class="fas fa-reply"></i>
+		</button>
+
+		<div class="message-body">
+		  <!-- Avatar + Tên người gửi (chỉ hiển thị trong nhóm và không phải tin nhắn của mình) -->
+		  <div class="sender-info" *ngIf="selectedConversation?.isGroup && !msg.isOwn">
+			<img *ngIf="msg.senderAvatar" [src]="msg.senderAvatar" [alt]="msg.senderName || 'User'" class="sender-avatar" />
+			<span class="sender-name">{{ msg.senderName || 'Unknown' }}</span>
+		  </div>
+
+		  <div class="bubble">
+			<div class="reply-preview" *ngIf="msg.replyTo">
+			  <small>{{ getReplySenderLabel(msg.replyTo) }}</small>
+			  <p>{{ msg.replyTo.text }}</p>
+			</div>
+
+			<p>{{ msg.text }}</p>
+			<span>{{ msg.time }}</span>
+		  </div>
+
+		  <div class="seen-receipt" *ngIf="showSeenReceipt(msg)" [title]="getSeenTooltip(msg)">
+			<img
+			  *ngFor="let seen of getSeenAvatars(msg); trackBy: trackSeenAvatar"
+			  [src]="seen.avatar"
+			  [alt]="seen.name"
+			/>
+		  </div>
+		</div>
+	  </div>
+	</div>
+
+	<div class="typing-indicator" *ngIf="typingLabel">
+	  <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+	  <span class="typing-label">{{ typingLabel }}</span>
+	</div>
+
+	<form class="message-composer" [formGroup]="messageForm" (ngSubmit)="sendMessage()">
+	  <div class="replying-bar" *ngIf="replyingTo">
+		<div class="replying-content">
+		  <small>Replying to {{ getMessageSenderLabel(replyingTo) }}</small>
+		  <p>{{ replyingTo.text }}</p>
+		</div>
+		<button type="button" class="close-reply-btn" (click)="cancelReply()" aria-label="Cancel reply">
+		  <i class="fas fa-times"></i>
+		</button>
+	  </div>
+
+	  <button type="button" class="icon-btn" aria-label="Attach file">
+		<i class="fas fa-paperclip"></i>
+	  </button>
+
+	  <input
+		type="text"
+		formControlName="text"
+		placeholder="Type your message"
+		aria-label="Message input"
+		(input)="onMessageInput()"
+	  />
+
+	  <button type="submit" class="send-btn" [disabled]="messageForm.invalid">
+		<i class="fas fa-paper-plane"></i>
+	  </button>
+	</form>
+  </main>
+
+  <div class="group-modal-backdrop" *ngIf="showGroupSettingsModal" (click)="closeGroupSettingsModal()"></div>
+
+  <section class="group-modal settings-modal" *ngIf="showGroupSettingsModal && selectedGroupSettings">
+	<header>
+	  <h3>Group Settings</h3>
+	  <button type="button" class="close-btn" (click)="closeGroupSettingsModal()" aria-label="Close settings">
+		<i class="fas fa-times"></i>
+	  </button>
+	</header>
+
+	<div class="settings-body">
+	  <div class="permissions-note">
+		Your permissions:
+		<strong>{{ canCurrentUserManageRoles ? 'Owner' : canCurrentUserManageMembers ? 'Admin' : 'Member' }}</strong>
+	  </div>
+
+	  <p class="member-title">Members ({{ selectedGroupSettings.members.length }})</p>
+	  <div class="member-list members-with-action">
+		<div class="member-item" *ngFor="let member of selectedGroupSettings.members">
+		  <div class="member-main">
+			<img [src]="member.avatar" [alt]="member.name" />
+			<div class="member-meta">
+			  <span>{{ member.name }} <small *ngIf="member.id === currentUserId">(You)</small></span>
+			  <small class="role-badge" [class.owner]="member.role === 'OWNER'" [class.admin]="member.role === 'ADMIN'">
+				{{ roleLabel(member.role) }}
+			  </small>
+			</div>
+		  </div>
+
+		  <div class="member-actions" *ngIf="member.id !== currentUserId">
+			<button
+			  type="button"
+			  class="small-btn danger"
+			  *ngIf="canRemoveGroupMember(member)"
+			  (click)="removeGroupMember(member.id)"
+			>
+			  Remove
+			</button>
+		  </div>
+		</div>
+	  </div>
+
+	  <ng-container *ngIf="canCurrentUserManageMembers">
+		<p class="member-title">Add Members</p>
+		<div class="member-list addable-list" *ngIf="availableMembersForSelectedGroup.length > 0; else noMoreMember">
+		  <button
+			type="button"
+			class="member-item"
+			*ngFor="let candidate of availableMembersForSelectedGroup"
+			[class.selected]="isAddMemberSelected(candidate.id)"
+			(click)="toggleAddMember(candidate.id)"
+		  >
+			<div class="member-main">
+			  <img [src]="candidate.avatar" [alt]="candidate.name" />
+			  <div class="member-meta">
+				<span>{{ candidate.name }}</span>
+			  </div>
+			</div>
+			<i class="fas fa-check" *ngIf="isAddMemberSelected(candidate.id)"></i>
+		  </button>
+		</div>
+
+		<ng-template #noMoreMember>
+		  <p class="empty-state">All available users are already in this group.</p>
+		</ng-template>
+
+		<div class="modal-actions">
+		  <button type="button" class="ghost-btn" (click)="closeGroupSettingsModal()">Close</button>
+		  <button
+			type="button"
+			class="small-btn danger"
+			(click)="deleteCurrentGroup()"
+		  >
+			Delete group
+		  </button>
+		  <button
+			type="button"
+			class="primary-btn"
+			[disabled]="selectedAddMemberIds.length === 0"
+			(click)="addSelectedMembersToGroup()"
+		  >
+			Add selected
+		  </button>
+		</div>
+	  </ng-container>
+	</div>
+  </section>
+</section>

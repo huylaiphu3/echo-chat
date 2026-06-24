@@ -1,0 +1,28 @@
+<header class="chat-header">
+  <button
+	*ngIf="showBackButton"
+	class="action-btn back"
+	type="button"
+	aria-label="Back to conversations"
+	(click)="back.emit()"
+  >
+	<i class="fas fa-arrow-left"></i>
+  </button>
+
+  <div class="profile" *ngIf="user">
+	<img class="avatar" [src]="user.avatar" [alt]="user.name" />
+	<div class="meta">
+	  <h3>{{ user.name }}</h3>
+	  <p>{{ user.status }}</p>
+	</div>
+  </div>
+
+  <div class="actions">
+	<button class="action-btn" type="button" aria-label="Search in chat" (click)="search.emit()">
+	  <i class="fas fa-search"></i>
+	</button>
+	<button class="action-btn" type="button" aria-label="Chat info" (click)="info.emit()">
+	  <i class="fas fa-circle-info"></i>
+	</button>
+  </div>
+</header>

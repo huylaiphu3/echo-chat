@@ -1,0 +1,21 @@
+# Claude Code worktrees (do not commit)
+.claude/worktrees/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# Uploaded files (local dev only)
+uploads/
+
+# Build output
+target/
+*.class
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log

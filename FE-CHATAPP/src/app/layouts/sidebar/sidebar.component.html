@@ -1,0 +1,45 @@
+<aside class="sidebar" aria-label="Chat navigation">
+  <div class="icon-group">
+	<button
+	  *ngFor="let item of topItems"
+	  type="button"
+	  class="nav-btn"
+	  [class.active]="activeTab === item.id"
+	  (click)="selectTab(item.id)"
+	  [attr.aria-label]="item.label"
+	  [attr.title]="item.label"
+	>
+	  <i [class]="item.iconClass"></i>
+	  <span class="active-rail"></span>
+	</button>
+  </div>
+
+  <div class="icon-group bottom">
+	<button
+	  *ngFor="let item of bottomItems"
+	  type="button"
+	  class="nav-btn"
+	  [class.active]="activeTab === item.id"
+	  (click)="item.id === 'profile' ? onUserIconClick($event) : selectTab(item.id)"
+	  [attr.aria-label]="item.label"
+	  [attr.title]="item.label"
+	>
+	  <i [class]="item.iconClass"></i>
+	  <span class="active-rail"></span>
+	</button>
+  </div>
+</aside>
+
+<div class="user-menu-backdrop" *ngIf="showUserMenuModal" (click)="closeUserMenu()"></div>
+
+<section class="user-menu-modal" *ngIf="showUserMenuModal" role="dialog" aria-modal="true" aria-label="User menu">
+  <button type="button" class="menu-action" (click)="goToProfile()">
+    <i class="fas fa-user-circle"></i>
+    <span>Go to profile</span>
+  </button>
+
+  <button type="button" class="menu-action danger" (click)="logout()">
+    <i class="fas fa-sign-out-alt"></i>
+    <span>Logout</span>
+  </button>
+</section>

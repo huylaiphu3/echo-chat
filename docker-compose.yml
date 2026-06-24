@@ -1,0 +1,196 @@
+services:
+
+  # ─── Infrastructure ─────────────────────────────────────────────────────────
+
+  postgres:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_DB: echo-chat
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: huyduong123
+    ports:
+      - "5434:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  mongodb:
+    image: mongo:6
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD: "123456"
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')", "--quiet"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: guest
+    ports:
+      - "5673:5672"
+      - "15673:15672"   # Management UI → http://localhost:15673
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+
+  # ─── Backend services ────────────────────────────────────────────────────────
+
+  auth-service:
+    build:
+      context: ./BE-CHATAPP
+      dockerfile: Dockerfile
+      args:
+        SERVICE_NAME: auth-service
+    ports:
+      - "8081:8081"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SERVER_PORT: 8081
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/echo-chat
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: huyduong123
+      SPRING_JPA_HIBERNATE_DDL_AUTO: update
+      APP_PUBLIC_BASE_URL: http://localhost:8081
+    volumes:
+      - uploads_data:/uploads
+    restart: on-failure
+
+  chat-service:
+    build:
+      context: ./BE-CHATAPP
+      dockerfile: Dockerfile
+      args:
+        SERVICE_NAME: chat-service
+    ports:
+      - "8082:8082"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      SERVER_PORT: 8082
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/echo-chat
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: huyduong123
+      SPRING_JPA_HIBERNATE_DDL_AUTO: update
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_RABBITMQ_HOST: rabbitmq
+      MESSAGE_SERVICE_URL: http://api-gateway:8080
+    restart: on-failure
+
+  message-service:
+    build:
+      context: ./BE-CHATAPP
+      dockerfile: Dockerfile
+      args:
+        SERVICE_NAME: message-service
+    ports:
+      - "8083:8083"
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      SERVER_PORT: 8083
+      SPRING_MONGODB_URI: mongodb://admin:123456@mongodb:27017/chatapp?authSource=admin
+      SPRING_RABBITMQ_HOST: rabbitmq
+      MESSAGE_SERVICE_URL: http://api-gateway:8080
+    restart: on-failure
+
+  notification-service:
+    build:
+      context: ./BE-CHATAPP
+      dockerfile: Dockerfile
+      args:
+        SERVICE_NAME: notification-service
+    ports:
+      - "8085:8085"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      SERVER_PORT: 8085
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/echo-chat
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: huyduong123
+      SPRING_JPA_HIBERNATE_DDL_AUTO: update
+      SPRING_RABBITMQ_HOST: rabbitmq
+    restart: on-failure
+
+  api-gateway:
+    build:
+      context: ./BE-CHATAPP
+      dockerfile: Dockerfile
+      args:
+        SERVICE_NAME: api-gateway
+    ports:
+      - "8080:8080"
+    depends_on:
+      redis:
+        condition: service_healthy
+      auth-service:
+        condition: service_started
+      chat-service:
+        condition: service_started
+      message-service:
+        condition: service_started
+      notification-service:
+        condition: service_started
+    environment:
+      SERVER_PORT: 8080
+      SPRING_DATA_REDIS_HOST: redis
+      SERVICE_AUTH_URL: http://auth-service:8081
+      SERVICE_CHAT_URL: http://chat-service:8082
+      SERVICE_CHAT_WS_URL: ws://chat-service:8082
+      SERVICE_MESSAGE_URL: http://message-service:8083
+      SERVICE_NOTIFICATION_URL: http://notification-service:8085
+    restart: on-failure
+
+  # ─── Frontend ────────────────────────────────────────────────────────────────
+
+  fe-chatapp:
+    build:
+      context: ./FE-CHATAPP
+      dockerfile: Dockerfile
+    ports:
+      - "4200:80"
+    depends_on:
+      - api-gateway
+    restart: on-failure
+
+volumes:
+  postgres_data:
+  mongo_data:
+  uploads_data:
